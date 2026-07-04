@@ -1,0 +1,10 @@
+services:
+  transit-sim:
+    build: .
+    container_name: transit-sim
+    ports:
+      - "8521:8521"
+    volumes:
+      - ./config:/app/config
+      - ./output:/app/output
+    restart: unless-stopped
