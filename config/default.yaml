@@ -1,0 +1,46 @@
+simulation:
+  steps: 200
+  seed: 42
+
+agents:
+  num_passengers: 50
+  num_drt: 5
+  num_main_line: 4
+  main_line_capacity: 20
+  spawn_mode: predictor
+
+network:
+  type: city
+  grid_rows: 12
+  grid_cols: 12
+  arterial_spacing: 3
+  osmnx_place: "Krakow, Poland"
+  osmnx_dist_m: 4000
+
+cost:
+  alpha: 1.5
+  beta: 1.0
+  gamma: 5.0
+
+drt:
+  max_radius_euclidean: 2.5
+
+predictor:
+  enabled: true
+  train_epochs: 80
+  hidden_dim: 64
+  learning_rate: 0.001
+
+output:
+  dir: output
+
+experiments:
+  - name: baseline
+    agents:
+      num_drt: 5
+  - name: low_fleet
+    agents:
+      num_drt: 2
+  - name: high_fleet
+    agents:
+      num_drt: 10
