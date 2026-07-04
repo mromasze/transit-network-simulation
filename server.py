@@ -6,7 +6,7 @@ from src.agents import DRTVehicle, MainLineVehicle
 from src.model import TransportModel
 from src.viz.fixed_network import FixedNetworkModule
 
-CANVAS = 750
+CANVAS = 720
 MARGIN = 35
 
 ROUTE_COLORS = ["#c0392b", "#8e44ad", "#d35400", "#16a085", "#2980b9", "#2c3e50", "#7d3c98", "#ba4a00"]
@@ -187,21 +187,50 @@ def network_portrayal(model: TransportModel):
 
 class LegendPanel(mesa.visualization.TextElement):
     def render(self, model: TransportModel) -> str:
+        route_chips = "".join(
+            "<span class='route-chip'>"
+            f"<span class='route-swatch' style='background:{ROUTE_COLORS[i % len(ROUTE_COLORS)]}'></span>"
+            f"<span>{model.line_names[i] if i < len(model.line_names) else f'Linia {i + 1}'}</span>"
+            f"<b>{len(model.main_line_routes[i])}</b>"
+            "</span>"
+            for i, path in enumerate(model.main_line_paths)
+        )
         routes = "<br>".join(
             f"<span style='color:{ROUTE_COLORS[i % len(ROUTE_COLORS)]}'>━━</span> "
-            f"<b>{model.line_names[i] if i < len(model.line_names) else f'Linia {i+1}'}</b> — "
+            f"<b>{model.line_names[i] if i < len(model.line_names) else f'Linia {i + 1}'}</b> — "
             f"{len(path)} odcinków, {len(model.main_line_routes[i])} przystanków"
             for i, path in enumerate(model.main_line_paths)
         )
+        network_stats = (
+            f"<span><b>{model.G.number_of_nodes()}</b> węzłów</span>"
+            f"<span><b>{len(model.hub_nodes)}</b> stacji</span>"
+            f"<span><b>{len(model.spoke_nodes)}</b> osiedli</span>"
+            f"<span><b>{model.count_drt()}</b> DRT</span>"
+            f"<span><b>{model.count_main_lines()}</b> linii</span>"
+        )
         return (
-            "<b>Po zmianie suwaka kliknij <u>Reset</u>, aby przebudować symulację i wyczyścić wykresy.</b><br>"
-            f"<b>Aktywnie:</b> {model.count_drt()} busów DRT, {model.count_main_lines()} linii głównych, "
-            f"mapa: <b>{model.network_data.network_kind}</b><br><br>"
-            "<b>Przepływ:</b> przystanek lokalny → DRT (po szarych ulicach) → najbliższa stacja linii głównej → "
-            "pojazd linii (tylko po swojej trasie)<br><br>"
-            "<b>Na mapie:</b> ciemnoniebieskie prostokąty = <b>autobusy DRT</b> (zawsze tyle, ile w suwaku). "
-            "Kółka = przystanki i pasażerowie: 🟢 czeka, ⏳ odbiór, 🟠 stacja główna.<br><br>"
-            f"<b>{model.network_summary()}</b><br>{routes}"
+            "<section class='sim-overview'>"
+            "<div class='sim-overview-main'>"
+            "<div><span class='sim-kicker'>Mapa</span>"
+            f"<strong>{model.network_data.network_kind}</strong></div>"
+            f"<div class='sim-stat-row'>{network_stats}</div>"
+            "</div>"
+            f"<div class='route-strip'>{route_chips}</div>"
+            "<details class='sim-details'>"
+            "<summary>Legenda i trasy</summary>"
+            "<div class='legend-grid'>"
+            "<span><i class='dot dot-waiting'></i>czeka na DRT</span>"
+            "<span><i class='dot dot-pickup'></i>bus jedzie po odbiór</span>"
+            "<span><i class='dot dot-hub'></i>czeka na linii głównej</span>"
+            "<span><i class='dot dot-drt'></i>w busie DRT</span>"
+            "<span><i class='vehicle-sample'></i>autobus DRT</span>"
+            "</div>"
+            "<p class='sim-muted'>Przepływ: przystanek lokalny -> DRT -> najbliższa stacja -> pojazd linii głównej.</p>"
+            f"<p class='sim-muted'><b>{model.network_summary()}</b></p>"
+            f"<div class='route-details'>{routes}</div>"
+            "<p class='sim-warning'>Po zmianie parametru kliknij Reset, aby przebudować symulację i wyczyścić wykresy.</p>"
+            "</details>"
+            "</section>"
         )
 
 
@@ -209,32 +238,26 @@ class OccupancyPanel(mesa.visualization.TextElement):
     def render(self, model: TransportModel) -> str:
         flow = model.passenger_flow_summary()
         by_state = model.passengers_by_state()
-        rows = [
-            ("🟢 Czeka na DRT (na osiedlach)", by_state.get("waiting", 0)),
-            ("⏳ Bus jedzie po odbiór", by_state.get("drt_pickup", 0)),
-            ("🔵 W busie DRT (jazda)", by_state.get("drt_travel", 0)),
-            ("🟠 Na stacji głównej (czeka na pociąg)", by_state.get("at_hub", 0)),
-            ("🟣 W pociągu linii głównej", by_state.get("main_line_travel", 0)),
-            ("✅ Ukończyło podróż", flow["arrived"]),
+        state_cards = [
+            ("Czeka DRT", by_state.get("waiting", 0), "waiting"),
+            ("Odbiór", by_state.get("drt_pickup", 0), "pickup"),
+            ("W DRT", by_state.get("drt_travel", 0), "drt"),
+            ("Na stacji", by_state.get("at_hub", 0), "hub"),
+            ("W linii", by_state.get("main_line_travel", 0), "train"),
+            ("Ukończone", flow["arrived"], "done"),
         ]
-        summary = " &nbsp;|&nbsp; ".join(f"{label}: <b>{count}</b>" for label, count in rows)
+        state_html = "".join(
+            f"<div class='state-card state-{state}'><span>{label}</span><b>{count}</b></div>"
+            for label, count, state in state_cards
+        )
+        spawn_progress = min(100, round((flow["spawned"] / max(flow["limit"], 1)) * 100))
 
-        spawn_note = ""
         if model.spawn_mode == "predictor":
             spawn_note = (
-                f"<br><i>Popyt „predictor”: na start pojawia się ~{max(model.num_passengers // 4, 5)} os., "
-                f"reszta stopniowo (co 10 kroków), max <b>{flow['limit']}</b> podróży łącznie.</i>"
+                f"Popyt predictor: start ~{max(model.num_passengers // 4, 5)} os., potem dopływ co 10 kroków."
             )
         else:
-            spawn_note = f"<br><i>Popyt „fixed”: wszystkie <b>{flow['limit']}</b> osób na mapie od początku.</i>"
-
-        header = (
-            f"<b>Limit podróży:</b> {flow['limit']} &nbsp;|&nbsp; "
-            f"<b>Wygenerowano:</b> {flow['spawned']}/{flow['limit']} &nbsp;|&nbsp; "
-            f"<b>Aktywnie teraz:</b> {flow['active']} "
-            f"(na węzłach: {flow['on_nodes']}, w pociągach: {flow['in_trains']})"
-            f"{spawn_note}"
-        )
+            spawn_note = f"Popyt fixed: wszystkie {flow['limit']} osób trafiają na mapę od początku."
 
         node_lines: list[str] = []
         for node, counts in sorted(
@@ -259,23 +282,50 @@ class OccupancyPanel(mesa.visualization.TextElement):
                 break
 
         trains = model.main_line_occupancy()
-        train_line = ""
+        train_line = "<span class='empty-note'>Brak pojazdów linii głównej.</span>"
         if trains:
-            train_line = "<br><b>W pociągach:</b> " + ", ".join(
-                f"{name}: {onboard} os. (wolne miejsca: {free})" for name, onboard, free in trains
+            train_line = "".join(
+                f"<span class='fleet-pill'><b>{name}</b> {onboard} os. / wolne {free}</span>"
+                for name, onboard, free in trains
             )
 
         drt_fleet = model.drt_fleet_summary()
-        drt_line = (
-            f"<br><b>Flota DRT:</b> {model.count_drt()}/{model.num_drt} autobusów — "
-            + ", ".join(f"{label}@węzeł{pos} ({mode})" for label, pos, mode in drt_fleet)
+        drt_line = "".join(
+            f"<span class='fleet-pill'><b>{label}</b> węzeł {pos}, {mode}</span>"
+            for label, pos, mode in drt_fleet
         )
 
-        hotspots = ""
+        hotspots = "<span class='empty-note'>Brak zajętych węzłów.</span>"
         if node_lines:
-            hotspots = "<br><b>Najbardziej zajęte węzły:</b> " + " &nbsp;|&nbsp; ".join(node_lines)
+            hotspots = "".join(f"<span class='fleet-pill'>{line}</span>" for line in node_lines)
 
-        return f"{header}<br><b>Pasażerowie wg stanu:</b> {summary}{drt_line}{train_line}{hotspots}"
+        return (
+            "<section class='sim-ops'>"
+            "<div class='flow-header'>"
+            "<span>Wygenerowano "
+            f"<b>{flow['spawned']}/{flow['limit']}</b></span>"
+            f"<span>Aktywni <b>{flow['active']}</b></span>"
+            f"<span>Węzły <b>{flow['on_nodes']}</b></span>"
+            f"<span>Linie <b>{flow['in_trains']}</b></span>"
+            "</div>"
+            "<div class='progress-track'>"
+            f"<span style='width:{spawn_progress}%'></span>"
+            "</div>"
+            f"<p class='sim-muted'>{spawn_note}</p>"
+            f"<div class='state-grid'>{state_html}</div>"
+            "<details class='sim-details'>"
+            "<summary>Flota DRT</summary>"
+            f"<div class='pill-list'>{drt_line}</div>"
+            "</details>"
+            "<details class='sim-details'>"
+            "<summary>Linie i węzły</summary>"
+            "<h5>Pojazdy linii głównej</h5>"
+            f"<div class='pill-list'>{train_line}</div>"
+            "<h5>Najbardziej zajęte węzły</h5>"
+            f"<div class='pill-list'>{hotspots}</div>"
+            "</details>"
+            "</section>"
+        )
 
 
 model_params = {
