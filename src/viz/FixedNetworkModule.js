@@ -41,13 +41,14 @@ body.transit-dashboard #elements.transit-main-column {
 }
 body.transit-dashboard #elements {
   display: grid;
-  grid-template-columns: minmax(420px, min(58vw, calc(100vh - 118px))) minmax(330px, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) minmax(118px, 0.28fr);
+  grid-template-columns: minmax(420px, min(58vw, calc(100vh - 118px))) minmax(360px, 1fr);
+  grid-template-rows: auto auto minmax(135px, 0.8fr) minmax(165px, 0.8fr) minmax(125px, 0.55fr);
   grid-template-areas:
     "status status"
     "overview overview"
     "map side"
-    "map chart";
+    "map chart-active"
+    "map chart-done";
   gap: 10px;
   height: calc(100vh - 78px);
   min-height: 0;
@@ -356,32 +357,25 @@ body.transit-dashboard .sim-ops h5 {
   font-size: 12px;
   font-weight: 800;
 }
-body.transit-dashboard .sim-chart-active {
-  grid-area: chart;
+body.transit-dashboard .sim-chart-active,
+body.transit-dashboard .sim-chart-done {
+  display: block !important;
   width: 100% !important;
   height: 100% !important;
+  min-width: 0 !important;
   min-height: 0 !important;
   padding: 8px;
   box-sizing: border-box;
 }
-body.transit-dashboard .sim-chart-active canvas,
-body.transit-dashboard .sim-chart-done canvas {
-  width: 100% !important;
-  height: 100% !important;
+body.transit-dashboard .sim-chart-active {
+  grid-area: chart-active;
 }
 body.transit-dashboard .sim-chart-done {
-  display: none !important;
-  position: fixed !important;
-  right: 14px;
-  bottom: 14px;
-  z-index: 205;
-  width: min(600px, calc(100vw - 28px)) !important;
-  height: 230px !important;
-  padding: 10px;
-  box-sizing: border-box;
+  grid-area: chart-done;
 }
-body.transit-dashboard.show-completed-chart .sim-chart-done {
-  display: block !important;
+body.transit-dashboard canvas.sim-chart-active,
+body.transit-dashboard canvas.sim-chart-done {
+  border: 1px solid #d7e0e5 !important;
 }
 body.transit-dashboard .transit-controls-panel {
   position: fixed !important;
@@ -455,10 +449,12 @@ body.transit-dashboard .d3tooltip {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
     grid-template-areas:
+      "status"
       "overview"
       "map"
       "side"
-      "chart";
+      "chart-active"
+      "chart-done";
     height: auto;
     min-height: 0;
     overflow: visible;
@@ -468,9 +464,10 @@ body.transit-dashboard .d3tooltip {
     min-height: 360px;
     height: min(72vh, 620px);
   }
-  body.transit-dashboard .sim-chart-active {
-    min-height: 210px !important;
-    height: 210px !important;
+  body.transit-dashboard .sim-chart-active,
+  body.transit-dashboard .sim-chart-done {
+    min-height: 190px !important;
+    height: 190px !important;
   }
   body.transit-dashboard .sim-stat-row,
   body.transit-dashboard .legend-grid {
@@ -482,14 +479,14 @@ body.transit-dashboard .d3tooltip {
     padding: 8px !important;
   }
   body.transit-dashboard #elements-topbar.sim-status-bar #transit-top-actions {
-    flex: 1 1 100%;
-    justify-content: stretch;
-    margin-left: 0;
-    max-width: none;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    margin-left: auto;
+    max-width: 160px;
   }
   body.transit-dashboard #transit-top-actions button {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: 96px;
   }
   body.transit-dashboard .sim-overview-main,
   body.transit-dashboard .flow-header,
@@ -607,10 +604,10 @@ function ensureTopActions() {
     document.body.classList.toggle("controls-open");
     syncButtonStates();
   });
-  ensureButton(actions, "transit-chart-toggle", "Ukończone", () => {
-    document.body.classList.toggle("show-completed-chart");
-    syncButtonStates();
-  });
+  const chartButton = document.getElementById("transit-chart-toggle");
+  if (chartButton) {
+    chartButton.remove();
+  }
   syncButtonStates();
 }
 
@@ -632,12 +629,8 @@ function ensureButton(parent, id, text, handler) {
 
 function syncButtonStates() {
   const controlsButton = document.getElementById("transit-controls-toggle");
-  const chartButton = document.getElementById("transit-chart-toggle");
   if (controlsButton) {
     controlsButton.setAttribute("aria-expanded", document.body.classList.contains("controls-open") ? "true" : "false");
-  }
-  if (chartButton) {
-    chartButton.setAttribute("aria-expanded", document.body.classList.contains("show-completed-chart") ? "true" : "false");
   }
 }
 
