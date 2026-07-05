@@ -278,14 +278,17 @@ body.transit-dashboard .sim-map-toolbar button {
   padding: 0 10px;
 }
 body.transit-dashboard #transit-top-actions {
-  position: fixed;
-  top: 10px;
-  right: 14px;
-  z-index: 210;
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
+  max-width: min(100%, 280px);
 }
 body.transit-dashboard #transit-top-actions button {
+  flex: 0 0 auto;
+  min-width: 96px;
   padding: 0 12px;
 }
 body.transit-dashboard.controls-open #transit-controls-toggle,
@@ -478,14 +481,15 @@ body.transit-dashboard .d3tooltip {
   body.transit-dashboard .container {
     padding: 8px !important;
   }
-  body.transit-dashboard #transit-top-actions {
-    top: auto;
-    right: 8px;
-    bottom: 8px;
-    left: 8px;
+  body.transit-dashboard #elements-topbar.sim-status-bar #transit-top-actions {
+    flex: 1 1 100%;
+    justify-content: stretch;
+    margin-left: 0;
+    max-width: none;
   }
   body.transit-dashboard #transit-top-actions button {
     flex: 1 1 0;
+    min-width: 0;
   }
   body.transit-dashboard .sim-overview-main,
   body.transit-dashboard .flow-header,
@@ -589,10 +593,14 @@ function findParamsPanel(elements) {
 
 function ensureTopActions() {
   let actions = document.getElementById("transit-top-actions");
+  const topbar = document.getElementById("elements-topbar");
+  const target = topbar || document.body;
   if (!actions) {
     actions = document.createElement("div");
     actions.id = "transit-top-actions";
-    document.body.appendChild(actions);
+  }
+  if (actions.parentElement !== target) {
+    target.appendChild(actions);
   }
 
   ensureButton(actions, "transit-controls-toggle", "Parametry", () => {
